@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>On This Day</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Inter:wght@300;400;500&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0d0d0d;
+    color: #e8e4df;
+    font-family: 'Inter', sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+
+  .container {
+    max-width: 640px;
+    width: 100%;
+    padding: 2.5rem 2rem;
+    text-align: center;
+    position: relative;
+  }
+
+  .label {
+    font-family: 'Inter', sans-serif;
+    font-weight: 400;
+    font-size: 0.7rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: #8a8479;
+    margin-bottom: 0.6rem;
+  }
+
+  .date-display {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 400;
+    font-size: 1.1rem;
+    color: #6b6560;
+    margin-bottom: 2rem;
+    opacity: 0;
+    transition: opacity 0.6s ease;
+  }
+
+  .date-display.visible { opacity: 1; }
+
+  .year {
+    font-family: 'Inter', sans-serif;
+    font-weight: 500;
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: #7a756e;
+    margin-bottom: 0.6rem;
+    opacity: 0;
+    transition: opacity 0.8s ease;
+  }
+
+  .year.visible { opacity: 1; }
+
+  .event {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 600;
+    font-size: 1.35rem;
+    line-height: 1.7;
+    color: #ede9e3;
+    opacity: 0;
+    transition: opacity 0.8s ease 0.1s;
+    min-height: 4rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .event.visible { opacity: 1; }
+
+  .category {
+    font-family: 'Inter', sans-serif;
+    font-weight: 400;
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #9a9590;
+    margin-top: 1.5rem;
+    opacity: 0;
+    transition: opacity 0.8s ease 0.3s;
+  }
+
+  .category.visible { opacity: 1; }
+
+  .divider {
+    width: 32px;
+    height: 1px;
+    background: #2a2725;
+    margin: 1.5rem auto 0;
+  }
+
+  .timer-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    height: 1px;
+    background: linear-gradient(90deg, #3a3530, #6b6560);
+    width: 0%;
+    transition: width linear;
+  }
+
+  .error-msg {
+    font-family: 'Inter', sans-serif;
+    font-weight: 300;
+    font-size: 0.85rem;
+    color: #6b6560;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="label">On This Day</div>
+  <div class="date-display" id="date-display"></div>
+  <div class="year" id="year"></div>
+  <div class="event" id="event"></div>
+  <div class="category" id="category"></div>
+  <div class="divider"></div>
+</div>
+<div class="timer-bar" id="timer-bar"></div>
+
+<script>
+const ROTATE_INTERVAL = 600000; // 10 minutes
+let events = [];
+let lastIndex = -1;
+
+const months = [
+  "January","February","March","April","May","June",
+  "July","August","September","October","November","December"
+];
+
+function getOrdinal(n) {
+  const s = ["th","st","nd","rd"];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+function formatDate(date) {
+  return `${months[date.getMonth()]} ${getOrdinal(date.getDate())}`;
+}
+
+async function fetchEvents() {
+  const now = new Date();
+  const month = now.getMonth() + 1;
+  const day = now.getDate();
+
+  try {
+    const res = await fetch(`https://api.wikimedia.org/feed/v1/wikipedia/en/onthisday/all/${month}/${day}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+
+    const all = [];
+
+    if (data.events) {
+      data.events.forEach(e => {
+        all.push({ year: e.year, text: e.text, type: "Event" });
+      });
+    }
+    if (data.births) {
+      data.births.forEach(e => {
+        all.push({ year: e.year, text: e.text, type: "Born on this day" });
+      });
+    }
+    if (data.deaths) {
+      data.deaths.forEach(e => {
+        all.push({ year: e.year, text: e.text, type: "Died on this day" });
+      });
+    }
+
+    return all;
+  } catch {
+    return [];
+  }
+}
+
+function pickRandom() {
+  if (events.length === 0) return null;
+  let index;
+  do {
+    index = Math.floor(Math.random() * events.length);
+  } while (index === lastIndex && events.length > 1);
+  lastIndex = index;
+  return events[index];
+}
+
+function hideElements() {
+  document.querySelectorAll('.date-display, .year, .event, .category')
+    .forEach(el => el.classList.remove('visible'));
+}
+
+function showElements() {
+  document.querySelectorAll('.date-display, .year, .event, .category')
+    .forEach(el => el.classList.add('visible'));
+}
+
+function displayEvent(entry) {
+  const yearEl = document.getElementById('year');
+  const eventEl = document.getElementById('event');
+  const categoryEl = document.getElementById('category');
+  const timerBar = document.getElementById('timer-bar');
+
+  hideElements();
+  timerBar.style.transition = 'none';
+  timerBar.style.width = '0%';
+
+  setTimeout(() => {
+    if (!entry) {
+      eventEl.textContent = 'History is being made today.';
+      yearEl.textContent = '';
+      categoryEl.textContent = '';
+    } else {
+      const era = entry.year < 0 ? `${Math.abs(entry.year)} BC` : entry.year;
+      yearEl.textContent = era;
+      eventEl.textContent = entry.text;
+      categoryEl.textContent = entry.type;
+    }
+
+    showElements();
+
+    requestAnimationFrame(() => {
+      timerBar.style.transition = `width ${ROTATE_INTERVAL}ms linear`;
+      timerBar.style.width = '100%';
+    });
+  }, 600);
+}
+
+function rotate() {
+  const entry = pickRandom();
+  displayEvent(entry);
+}
+
+async function init() {
+  const dateEl = document.getElementById('date-display');
+  dateEl.textContent = formatDate(new Date());
+  dateEl.classList.add('visible');
+
+  events = await fetchEvents();
+  rotate();
+  setInterval(rotate, ROTATE_INTERVAL);
+}
+
+init();
+</script>
+</body>
+</html>
